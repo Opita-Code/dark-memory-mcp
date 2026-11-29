@@ -25,17 +25,17 @@ pediste. Sin servidor remoto, sin telemetría, sin costo.
 [![Go 1.25+](https://img.shields.io/badge/Go-1.25%2B-00ADD8?logo=go&logoColor=white)](go.mod)
 [![MCP tools](https://img.shields.io/badge/MCP-81%20canonical%20tools-blueviolet)](docs/tools.md)
 [![Schema](https://img.shields.io/badge/schema-v33-blueviolet)](docs/v4-status.md)
-[![Install](https://img.shields.io/badge/install-npx%20%40opita--code%2Fdark--memory--mcp-cc3534)](docs/npm-install.md)
+[![Install](https://img.shields.io/badge/install-npx%20%40opitacode%2Fdark--memory--mcp-cc3534)](docs/npm-install.md)
 
 [Qué es](#el-problema-que-resuelve) · [Quickstart](#quickstart) · [Las 81 herramientas](docs/tools.md) · [Vibe-cases](docs/tools.md#vibe-cases) · [Ayuda](docs/npm-install.md) · [Estado real](docs/v4-status.md) · [Contribuir](CONTRIBUTING.md)
 
-> **STATUS: v4-alpha.35** — pre-release. 81 herramientas canónicas, schema 33,
-> MIT. Lo que funciona y lo que no está medido en
+> **STATUS: 4.0.0** — estable. 81 herramientas canónicas, schema 33, MIT.
+> Lo que todavía es deuda conocida está medido en
 > **[`docs/v4-status.md`](docs/v4-status.md)** — léelo antes de apostar
-> producción por esto. (Corte alpha.35: el embedder por fin funciona —los
-> adapters estaban huérfanos y el servidor arrancaba siempre con el stub—;
-> y el gate del plan mid[e] el presupuesto de tool calls y de llamadas al
-> juez.)
+> producción por esto. (4.0.0 es el corte que sale de alpha: el embedder
+> funciona —los adapters estaban huérfanos y el servidor arrancaba siempre
+> con el stub—; y el gate del plan mide el presupuesto de tool calls y de
+> llamadas al juez.)
 
 </div>
 
@@ -137,7 +137,7 @@ Necesitas **Node.js 18+** (wrapper npm) o **Go 1.25+** (desde source).
 
 ```json
 {
-  "server": { "version": "4.0.0-alpha.35", "name": "dark-memory-mcp" },
+  "server": { "version": "4.0.0", "name": "dark-memory-mcp" },
   "db": { "live": true, "schema_version": 33 },
   "registry": { "canonical_tools": 81 }
 }
@@ -213,7 +213,7 @@ Catálogo completo: **[`docs/tools.md`](docs/tools.md)**.
 
 Honesto, porque un README que sólo vende no sirve para decidir:
 
-- **Pre-release.** 81 herramientas canónicas medidas en el registro.
+- **Superficie en movimiento.** 81 herramientas canónicas medidas en el registro.
   La superficie crece por release y la fija el freeze test — el delta
   desde alpha.31 es +5 (`vibe_compile` + namespace OAUTH con 4). Detalle
   por namespace en [`docs/v4-status.md §1`](docs/v4-status.md).

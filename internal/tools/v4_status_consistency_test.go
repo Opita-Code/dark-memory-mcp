@@ -41,6 +41,7 @@ package tools
 // A doc test that tries to be clever becomes a test nobody trusts.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -131,8 +132,9 @@ func TestStatusDoc_ToolCountMatchesRegistry(t *testing.T) {
 	}
 }
 
-// TestStatusDoc_StaleAlphaClaimsAbsent guards the specific rot that was
-// actually found, so it cannot silently come back in a copy-paste.
+// TestStatusDoc_StatusRowNotBehindHighestTag guards the specific rot
+// that was actually found, so it cannot silently come back in a
+// copy-paste.
 //
 // The document used to say "Status | **alpha.17**" in its status table
 // while its banner said alpha.30. A test that only compared counts
@@ -146,44 +148,114 @@ func TestStatusDoc_ToolCountMatchesRegistry(t *testing.T) {
 // while the doc was wrong. That is the whole argument for calibrating
 // every guard rather than trusting a first-try pass.
 //
-// The anchor here is the HIGHEST released-looking tag in the document
-// (`v4.0.0-alpha.N`). Bare prose like "(alpha.31)" naming planned work
-// is deliberately excluded: naming a future lever is not a claim that
-// a release exists.
-func TestStatusDoc_StaleAlphaClaimsAbsent(t *testing.T) {
+// HISTORY: until 4.0.0 the row was always `| Status | **alpha.N**`, and
+// the guard compared N against the highest `vX.Y.Z-alpha.N` tag in the
+// file. Promoting alpha.35 to 4.0.0 changed the row's shape, so the
+// guard now parses a semver and asserts the status is not BEHIND the
+// highest tag mentioned anywhere. That keeps the original property (the
+// row a reader trusts first must not lag the banner) while allowing
+// the release that ends the alpha line. A release outranks any of its
+// own prereleases, which is exactly why 4.0.0 passes with alpha.35
+// still present in the historical text.
+func TestStatusDoc_StatusRowNotBehindHighestTag(t *testing.T) {
 	doc := readStatusDoc(t)
 
-	statusRow := regexp.MustCompile(`(?m)^\|\s*Status\s*\|\s*\*\*alpha\.(\d+)\*\*`)
+	statusRow := regexp.MustCompile(`(?m)^\|\s*Status\s*\|\s*\*\*(\d+\.\d+\.\d+(?:-[a-z]+\.[0-9]+)?)\*\*`)
 	row := statusRow.FindStringSubmatch(doc)
 	if row == nil {
-		t.Fatalf("no '| Status | **alpha.N**' row found in %s; the status table shape "+
+		t.Fatalf("no '| Status | **X.Y.Z**' row found in %s; the status table shape "+
 			"changed and this test must be updated with it", statusDocPath)
 	}
-	rowAlpha, err := strconv.Atoi(row[1])
-	if err != nil {
-		t.Fatalf("parse status-table alpha: %v", err)
-	}
+	docVer := parseSemverish(row[1])
 
-	// Highest vMAJOR.MINOR.PATCH-alpha.N tag mentioned anywhere.
-	tagged := regexp.MustCompile(`v\d+\.\d+\.\d+-alpha\.(\d+)`).FindAllStringSubmatch(doc, -1)
+	// Highest released-looking tag mentioned anywhere in the document.
+	tagged := regexp.MustCompile(`v(\d+\.\d+\.\d+(?:-[a-z]+\.[0-9]+)?)`).FindAllStringSubmatch(doc, -1)
 	if len(tagged) == 0 {
-		t.Fatalf("no 'vX.Y.Z-alpha.N' tag found in %s; cannot cross-check the status table",
+		t.Fatalf("no 'vX.Y.Z' tag found in %s; cannot cross-check the status table",
 			statusDocPath)
 	}
-	highest := -1
-	for _, m := range tagged {
-		if n, err := strconv.Atoi(m[1]); err == nil && n > highest {
-			highest = n
+	highest := parseSemverish(tagged[0][1])
+	for _, m := range tagged[1:] {
+		if v := parseSemverish(m[1]); v.cmp(highest) > 0 {
+			highest = v
 		}
 	}
 
-	if rowAlpha != highest {
-		t.Errorf("FIELD: status table alpha vs highest tagged alpha in the document\n"+
-			"DOCUMENTED: table says alpha.%d, highest tag in file is v4.0.0-alpha.%d\n"+
+	if docVer.cmp(highest) < 0 {
+		t.Errorf("FIELD: status table version vs highest tag in the document\n"+
+			"DOCUMENTED: table says %s, highest tag in file is v%s\n"+
 			"These were alpha.17 vs alpha.30 on 2026-10-08: the table a reader trusts first "+
 			"lagged the banner by 13 releases.",
-			rowAlpha, highest)
+			row[1], highest.String())
 	}
+}
+
+// semverish is the subset of semver this repo's tags actually use:
+// X.Y.Z or X.Y.Z-<word>.<N>. It exists so the status guard can compare
+// "4.0.0" against "4.0.0-alpha.35" without pulling a dependency, and it
+// encodes the one rule that matters here: a release outranks its own
+// prereleases.
+type semverish struct {
+	major, minor, patch int
+	pre                 int
+	hasPre              bool
+}
+
+func parseSemverish(s string) semverish {
+	var v semverish
+	main := s
+	if i := strings.Index(s, "-"); i >= 0 {
+		main = s[:i]
+		v.hasPre = true
+		suffix := s[i+1:]
+		if j := strings.Index(suffix, "."); j >= 0 {
+			v.pre, _ = strconv.Atoi(suffix[j+1:])
+		}
+	}
+	parts := strings.Split(main, ".")
+	if len(parts) == 3 {
+		v.major, _ = strconv.Atoi(parts[0])
+		v.minor, _ = strconv.Atoi(parts[1])
+		v.patch, _ = strconv.Atoi(parts[2])
+	}
+	return v
+}
+
+func (a semverish) cmp(b semverish) int {
+	switch {
+	case a.major != b.major:
+		return sign(a.major - b.major)
+	case a.minor != b.minor:
+		return sign(a.minor - b.minor)
+	case a.patch != b.patch:
+		return sign(a.patch - b.patch)
+	case a.hasPre != b.hasPre:
+		if !a.hasPre {
+			return 1
+		}
+		return -1
+	case a.pre != b.pre:
+		return sign(a.pre - b.pre)
+	}
+	return 0
+}
+
+func (v semverish) String() string {
+	s := fmt.Sprintf("%d.%d.%d", v.major, v.minor, v.patch)
+	if v.hasPre {
+		s += fmt.Sprintf("-pre.%d", v.pre)
+	}
+	return s
+}
+
+func sign(n int) int {
+	switch {
+	case n < 0:
+		return -1
+	case n > 0:
+		return 1
+	}
+	return 0
 }
 
 // TestStatusDoc_BinaryNameExistsOnDisk catches the class of claim that

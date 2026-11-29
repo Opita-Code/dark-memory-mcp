@@ -11,7 +11,37 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
-## [4.0.0-alpha.35] — 2026-11-18 — the embedder actually works, and the plan gets a gate
+## [4.0.0] - 2026-11-29 - the alpha line becomes the main line
+
+No code change from `4.0.0-alpha.35`. This release exists so that the
+default install (`npm i @opitacode/dark-memory-mcp`) resolves to v4
+instead of the `v2.20.0` the `latest` dist-tag had been pinned to since
+August. The surface, schema and known debt are exactly those of
+alpha.35: 81 canonical tools, 22 namespaces, schema 33.
+
+### Changed
+
+- **Version stamp only.** `4.0.0-alpha.35` → `4.0.0` in the wrapper,
+  the six platform packages and `server.json`. `publish-npm.yml`
+  derives the dist-tag from the version suffix, so a version without
+  one publishes as `latest`; the alpha line had been publishing under
+  `alpha.N` tags, which left `latest` on v2.
+- **README install badge** pointed at `@opita-code/dark-memory-mcp`,
+  a scope that does not exist (npm returns 404). Corrected to
+  `@opitacode/dark-memory-mcp`, the package that is actually published.
+- **`docs/v4-status.md`** status row moved from `alpha.35` to `4.0.0`
+  and its schema row from 32 to 33. The doc-truth guard now compares
+  the status row against the highest tag in the document instead of
+  requiring an `alpha.N` shape.
+
+### Known debt (unchanged)
+
+Phase 21 at 2 of 9 primitives; 58 Postgres methods return `notImpl`
+(0 on SQLite); no external consumers yet. See `docs/v4-status.md`.
+
+---
+
+## [4.0.0-alpha.35] - 2026-11-18 - the embedder actually works, and the plan gets a gate
 
 Two things that were broken in every deployment are now fixed, plus the
 governance that measures them.
