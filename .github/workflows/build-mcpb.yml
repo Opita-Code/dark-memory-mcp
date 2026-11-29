@@ -111,10 +111,115 @@ jobs:
           path: build/server-${{ matrix.bundle-name }}/${{ matrix.binary-name }}${{ matrix.ext }}
           retention-days: 1
 
+  sign-windows:
+    name: Sign Windows binaries (${{ vars.WINDOWS_SIGNING_PROVIDER }})
+    runs-on: windows-latest
+    needs: build
+    if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'signpath' || vars.WINDOWS_SIGNING_PROVIDER == 'azure' }}
+    permissions:
+      contents: read
+      id-token: write  # Required for Azure OIDC when using Microsoft Artifact Signing
+    steps:
+      - name: Download Windows amd64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: binary-win32-amd64
+          path: to-sign/amd64
+
+      - name: Download Windows arm64 binary
+        uses: actions/download-artifact@v4
+        with:
+          name: binary-win32-arm64
+          path: to-sign/arm64
+
+      - name: Prepare zip for SignPath Foundation
+        if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'signpath' }}
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path to-sign/bundle | Out-Null
+          Copy-Item to-sign/amd64/dark-mem-mcp-amd64.exe to-sign/bundle/
+          Copy-Item to-sign/arm64/dark-mem-mcp-arm64.exe to-sign/bundle/
+          Compress-Archive -Path to-sign/bundle/*.exe -DestinationPath to-sign/windows-binaries.zip -Force
+
+      - name: Sign binaries with SignPath Foundation
+        if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'signpath' }}
+        uses: signpath/github-action-submit-signing-request@v2
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          input-artifact-path: to-sign/windows-binaries.zip
+          output-artifact-path: to-sign/signed-windows-binaries.zip
+          wait-for-completion: true
+
+      - name: Extract SignPath signed binaries
+        if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'signpath' }}
+        shell: pwsh
+        run: |
+          Expand-Archive -Path to-sign/signed-windows-binaries.zip -DestinationPath to-sign/signed -Force
+          Copy-Item to-sign/signed/dark-mem-mcp-amd64.exe to-sign/amd64/dark-mem-mcp-amd64.exe -Force
+          Copy-Item to-sign/signed/dark-mem-mcp-arm64.exe to-sign/arm64/dark-mem-mcp-arm64.exe -Force
+
+      - name: Azure Login (OIDC) for Microsoft Artifact Signing
+        if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'azure' }}
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Sign binaries with Microsoft Artifact Signing
+        if: ${{ vars.WINDOWS_SIGNING_PROVIDER == 'azure' }}
+        uses: azure/artifact-signing-action@v1
+        with:
+          endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          artifact-signing-account-name: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          certificate-profile-name: ${{ vars.AZURE_SIGNING_CERT_PROFILE }}
+          files-folder: to-sign
+          files-folder-filter: exe
+          files-folder-recurse: true
+          file-digest: SHA256
+          timestamp-rfc3161: http://timestamp.acs.microsoft.com
+          timestamp-digest: SHA256
+
+      - name: Verify Authenticode signatures
+        shell: pwsh
+        run: |
+          $files = @(
+            'to-sign/amd64/dark-mem-mcp-amd64.exe',
+            'to-sign/arm64/dark-mem-mcp-arm64.exe'
+          )
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f
+            Write-Host "$f -> Status=$($sig.Status) Signer=$($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') {
+              throw "Authenticode signature invalid for $f: $($sig.Status) ($($sig.StatusMessage))"
+            }
+          }
+
+      - name: Overwrite binary-win32-amd64 artifact with signed binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-win32-amd64
+          path: to-sign/amd64/dark-mem-mcp-amd64.exe
+          overwrite: true
+          retention-days: 1
+
+      - name: Overwrite binary-win32-arm64 artifact with signed binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: binary-win32-arm64
+          path: to-sign/arm64/dark-mem-mcp-arm64.exe
+          overwrite: true
+          retention-days: 1
+
   bundle:
     name: Build ${{ matrix.bundle-name }} .mcpb bundle
     runs-on: ubuntu-latest
-    needs: build
+    needs: [build, sign-windows]
+    if: ${{ !failure() && !cancelled() }}
     strategy:
       fail-fast: false
       matrix:
@@ -181,8 +286,8 @@ jobs:
   attach-to-release:
     name: Attach .mcpb bundles + raw binaries to GitHub Release
     runs-on: ubuntu-latest
-    needs: [build, bundle]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, sign-windows, bundle]
+    if: ${{ !failure() && !cancelled() && startsWith(github.ref, 'refs/tags/v') }}
     permissions:
       contents: write  # Required to create / update GitHub Releases via softprops/action-gh-release@v2
     steps:
