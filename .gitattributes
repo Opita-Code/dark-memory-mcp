@@ -1,0 +1,4 @@
+# Windows checkouts must not CRLF shell scripts: bash reads a CRLF
+# shebang and `set -euo pipefail` as a syntax error. This broke
+# scripts/bump-version.sh on a Windows clone during the 4.0.0 release.
+*.sh text eol=lf
