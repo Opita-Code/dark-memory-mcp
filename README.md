@@ -138,7 +138,7 @@ Necesitas **Node.js 18+** (wrapper npm) o **Go 1.25+** (desde source).
 ```json
 {
   "server": { "version": "4.0.0-alpha.35", "name": "dark-memory-mcp" },
-  "db": { "live": true, "schema_version": 32 },
+  "db": { "live": true, "schema_version": 33 },
   "registry": { "canonical_tools": 81 }
 }
 ```
@@ -213,11 +213,10 @@ Catálogo completo: **[`docs/tools.md`](docs/tools.md)**.
 
 Honesto, porque un README que sólo vende no sirve para decidir:
 
-- **Pre-release.** 81 herramientas canónicas medidas en el registro
-  (+3 extras armadas por variable de entorno = 81). La superficie crece
-  por release y la fija el freeze test — el delta desde alpha.31 es +5
-  (`vibe_compile` + namespace OAUTH con 4). Detalle por namespace en
-  [`docs/v4-status.md §1`](docs/v4-status.md).
+- **Pre-release.** 81 herramientas canónicas medidas en el registro.
+  La superficie crece por release y la fija el freeze test — el delta
+  desde alpha.31 es +5 (`vibe_compile` + namespace OAUTH con 4). Detalle
+  por namespace en [`docs/v4-status.md §1`](docs/v4-status.md).
 - **Phase 21 en 2 de 9 primitivas.** El motor de vibe-loop es una biblioteca
   verificada con el cableado empezado, no un producto terminado. Las 7
   primitivas restantes cambian comportamiento y necesitan
@@ -238,14 +237,14 @@ se contradice con el código que corre, así que no puede pudrirse en silencio.
 Tu agente (Claude / opencode / Cursor)
     │  MCP (JSON-RPC sobre stdin/stdout)
     ▼
-dark-mem-mcp.exe  ←── proceso local, 81+3 herramientas
+dark-mem-mcp.exe  ←── proceso local, 81 herramientas
     │  SQL
     ▼
 SQLite (archivo .db en tu disco)   ←── o Postgres con DARK_DRIVER=postgres
 ```
 
-- **Schema DB:** 32, entero en `schema_migrations.version`. 66 tablas en la
-  instancia viva, contando sombras de FTS5.
+- **Schema DB:** 33, entero en `schema_migrations.version`. El conteo de
+  tablas lo da `dark_memory_memory_state` en la instancia viva, no este README.
 - **Dependencias externas:** ninguna en runtime. Go stdlib + SQLite embebido.
 - **Tests:** el número autoritativo es el de CI, no el de este README. Un
   número copiado en un README es exactamente lo que este proyecto dejó de hacer.

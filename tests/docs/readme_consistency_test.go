@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -117,6 +118,55 @@ func TestDocs_SurfaceNumbersMatchRuntime(t *testing.T) {
 		if !strings.Contains(c.hay, c.want) {
 			t.Errorf("%s missing %q (%s) — docs drifted from the runtime source of truth (want tools=%d, schema=%d, namespaces=%d)",
 				c.file, c.want, c.label, wantTools, wantSchema, wantNamespaces)
+		}
+	}
+}
+
+// TestDocs_READMEProseNumbersMatchRuntime closes the hole that let the
+// README drift twice: the badge guard above only checks the shields.io
+// badges and docs/tools.md, so the hand-written sample response and the
+// prose kept claiming schema 32 and "81+3 herramientas" long after the
+// runtime moved to 33 and 81. A guard that covers the badge but not the
+// sentence next to it protects the decoration, not the claim.
+//
+// Every occurrence is checked, not just the first: one stale sentence is
+// enough to make the document lie. The "N herramientas" pattern is
+// deliberately loose — on "81+3 herramientas" it reads the number 3,
+// which is not 81, which is exactly the failure we want to catch.
+func TestDocs_READMEProseNumbersMatchRuntime(t *testing.T) {
+	readme := readRepoFile(t, "README.md")
+
+	wantTools := len(tools.CanonicalOrder())
+	wantSchema := sqlite.CurrentVersion()
+
+	cases := []struct {
+		label   string
+		pattern string
+		want    int
+	}{
+		{`health_ping sample "schema_version"`, `"schema_version":\s*(\d+)`, wantSchema},
+		{`health_ping sample "canonical_tools"`, `"canonical_tools":\s*(\d+)`, wantTools},
+		{`"**Schema DB:**" prose`, `\*\*Schema DB:\*\*\s*(\d+)`, wantSchema},
+		{`"schema N" prose`, `\bschema\s+(\d+)`, wantSchema},
+		{`"N herramientas" prose`, `(\d+)\s+herramientas`, wantTools},
+	}
+
+	for _, c := range cases {
+		re := regexp.MustCompile(c.pattern)
+		matches := re.FindAllStringSubmatch(readme, -1)
+		if len(matches) == 0 {
+			t.Errorf("README.md: no match for %s (%q) — the guard is verifying nothing", c.label, c.pattern)
+			continue
+		}
+		for _, m := range matches {
+			got, err := strconv.Atoi(m[1])
+			if err != nil {
+				t.Errorf("README.md: %s: cannot parse %q: %v", c.label, m[1], err)
+				continue
+			}
+			if got != c.want {
+				t.Errorf("README.md: %s claims %d, runtime says %d", c.label, got, c.want)
+			}
 		}
 	}
 }
