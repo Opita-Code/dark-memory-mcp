@@ -38,7 +38,6 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,18 +45,18 @@ import (
 // --- guard 1: the product version, stated in two human-facing places ---
 
 // productVersionRE extracts the release from the README STATUS banner,
-// which reads "## STATUS: v4-alpha.31, ...". Accepting only the
-// v4-alpha.N shape keeps the comparison narrow on purpose: a looser
+// which reads "**STATUS: 4.0.0** ..." (or, on the alpha line,
+// "**STATUS: v4-alpha.31**"). It is deliberately narrow: a looser
 // pattern would start matching version numbers that belong to the mod
 // (0.4.5) or to historical entries, and a guard that matches the wrong
 // thing is worse than no guard.
-var productVersionRE = regexp.MustCompile(`STATUS:\s*v4-alpha\.(\d+)`)
+var productVersionRE = regexp.MustCompile(`STATUS:\s*(v?\d+\.\d+\.\d+(?:-[a-z]+\.[0-9]+)?)`)
 
-// statusTableRE extracts the alpha from the "| Status | **alpha.N**"
+// statusTableRE extracts the version from the "| Status | **X.Y.Z**"
 // row in docs/v4-status.md. Reusing the same shape the existing
-// TestStatusDoc_StaleAlphaClaimsAbsent anchors on keeps the two guards
-// talking about the same cell instead of drifting apart.
-var statusTableRE = regexp.MustCompile(`(?m)^\|\s*Status\s*\|\s*\*\*alpha\.(\d+)\*\*`)
+// TestStatusDoc_StatusRowNotBehindHighestTag anchors on keeps the two
+// guards talking about the same cell instead of drifting apart.
+var statusTableRE = regexp.MustCompile(`(?m)^\|\s*Status\s*\|\s*\*\*(v?\d+\.\d+\.\d+(?:-[a-z]+\.[0-9]+)?)\*\*`)
 
 // TestReleaseIdentity_ReadmeAndStatusDocAgree asserts the two documents
 // a reader lands on name the same release.
@@ -72,27 +71,21 @@ func TestReleaseIdentity_ReadmeAndStatusDocAgree(t *testing.T) {
 
 	rm := productVersionRE.FindStringSubmatch(readme)
 	if rm == nil {
-		t.Fatalf("no 'STATUS: v4-alpha.N' banner in README.md; the banner shape " +
+		t.Fatalf("no STATUS version banner in README.md; the banner shape " +
 			"changed and this guard must be updated with it rather than skipped")
 	}
 	sm := statusTableRE.FindStringSubmatch(status)
 	if sm == nil {
-		t.Fatalf("no '| Status | **alpha.N**' row in %s", statusDocPath)
+		t.Fatalf("no '| Status | **X.Y.Z**' row in %s", statusDocPath)
 	}
-	readmeN, err := strconv.Atoi(rm[1])
-	if err != nil {
-		t.Fatalf("parse README alpha: %v", err)
-	}
-	statusN, err := strconv.Atoi(sm[1])
-	if err != nil {
-		t.Fatalf("parse %s alpha: %v", statusDocPath, err)
-	}
-	if readmeN != statusN {
+	readmeVer := strings.TrimPrefix(rm[1], "v")
+	statusVer := strings.TrimPrefix(sm[1], "v")
+	if readmeVer != statusVer {
 		t.Errorf("FIELD: product release, README banner vs %s status table\n"+
-			"DOCUMENTED: README says v4-alpha.%d, status table says alpha.%d\n"+
+			"DOCUMENTED: README says %s, status table says %s\n"+
 			"These are the first two things a reader sees. When they disagree, "+
 			"one of them is describing a release that does not exist.",
-			statusDocPath, readmeN, statusN)
+			statusDocPath, readmeVer, statusVer)
 	}
 }
 
