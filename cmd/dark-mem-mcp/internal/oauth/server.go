@@ -67,24 +67,30 @@ func (s *Server) CallbackURL() string {
 }
 
 // Start binds the listener, starts the HTTP server in a goroutine, and
-// returns immediately. The caller waits on flow.Callback for the
-// provider's redirect to be received.
+// returns immediately. If a previous flow is still waiting on the same
+// listener, Start replaces the active flow in place instead of failing with
+// "address already in use".
 func (s *Server) Start(flow *PendingFlow) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.listener != nil && s.server != nil {
+		s.flow = flow
+		return nil
+	}
 	ln, err := net.Listen("tcp", fmt.Sprintf("127.0.0.1:%d", s.port))
 	if err != nil {
 		return fmt.Errorf("oauth: bind 127.0.0.1:%d: %w", s.port, err)
 	}
 	s.listener = ln
 	s.flow = flow
-	s.server = &http.Server{
+	srv := &http.Server{
 		Handler:      http.HandlerFunc(s.handleCallback),
 		ReadTimeout:  DefaultFlowTimeout,
 		WriteTimeout: 5 * time.Second,
 	}
+	s.server = srv
 	go func() {
-		_ = s.server.Serve(ln)
+		_ = srv.Serve(ln)
 	}()
 	return nil
 }
@@ -162,6 +168,9 @@ func (s *Server) respondHTML(w http.ResponseWriter, title, body string) {
 func (s *Server) shutdown() {
 	s.mu.Lock()
 	server := s.server
+	s.server = nil
+	s.listener = nil
+	s.flow = nil
 	s.mu.Unlock()
 	if server == nil {
 		return
