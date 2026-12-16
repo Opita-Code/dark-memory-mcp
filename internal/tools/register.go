@@ -109,18 +109,16 @@ func RegisterAllWithDeps(reg *Registry, orch *orchestration.Orchestrator, st sto
 	RegisterAgentBootstrap(reg)
 	// VIBE (4)
 	RegisterVibe(reg, orch, st)
-	// PLAN (3) — SPEC-194 (2026-11-17). The plan surface:
-	// plan_create (proposes), plan_get (reads), plan_decide (the
-	// human decides). Positioned right after VIBE because the plan
-	// describes HOW a spec will be carried out.
-	//
-	// The ranker is built HERE, after the other namespaces are
-	// registered, because the corpus is the WHOLE canonical surface:
-	// a plan that intends to write memory must be able to see
-	// agent_memory_save among its candidates.
-	if err := RegisterPlan(reg, orch); err != nil {
-		return nil, fmt.Errorf("tools: RegisterAll: RegisterPlan: %w", err)
-	}
+	// PLAN (3) is registered at the END of RegisterAll (after
+	// REDTEAM): RegisterPlan builds its BM25 ranker corpus from the
+	// registry as it exists at call time, so registering it here —
+	// right after VIBE, as it was — silently limited the corpus to
+	// the namespaces registered above (19 tools, no agent_memory):
+	// a plan that intends to write memory could never see
+	// agent_memory_save among its candidates, and no intent wording
+	// could fix that. Measured 2026-12-16 against the v4.0.0 binary;
+	// the manual test env registered in the opposite order and
+	// masked it.
 	// OAUTH (4) — Phase 23 Sesión 6 (Tier 0 self-auth) + Sesión 8
 	// binary-activation fix (2026-10-14). The OAuth tools live in
 	// the cmd sub-module (cmd/dark-mem-mcp/internal/oauth) which
@@ -308,6 +306,16 @@ func RegisterAllWithDeps(reg *Registry, orch *orchestration.Orchestrator, st sto
 		}
 	} else {
 		redteamArmed = true
+	}
+
+	// PLAN (3) — SPEC-194. Registered LAST, after every other
+	// namespace (redteam included): RegisterPlan builds the BM25
+	// ranker corpus from the registry as it exists at call time, and
+	// the corpus must be the WHOLE canonical surface — a plan that
+	// intends to write memory must be able to see agent_memory_save
+	// among its candidates.
+	if err := RegisterPlan(reg, orch); err != nil {
+		return nil, fmt.Errorf("tools: RegisterAll: RegisterPlan: %w", err)
 	}
 
 	// v1.3.0: feed the runtime context that dark_memory_health_ping
