@@ -711,7 +711,7 @@ func (o *Orchestrator) runAsyncJudgePipeline(
 		}
 
 		defer func() {
-			elapsedMs := time.Since(startTime).Milliseconds()
+			elapsedMs := elapsedMsCeil(time.Since(startTime))
 			if r := recover(); r != nil {
 				o.RecordError(context.Background(), "publish_vibe_async", in.SessionID, fmt.Errorf("async drift_judge panic: %v", r), errorobs.SeverityError)
 				if pendingDriftID > 0 {
@@ -767,7 +767,7 @@ func (o *Orchestrator) runAsyncJudgePipeline(
 		// Use context.Background() — bgCtx will be cancelled by the
 		// deferred cancel() below, which would race the insert.
 		if o.eventEmitter != nil {
-			elapsedMs := time.Since(startTime).Milliseconds()
+			elapsedMs := elapsedMsCeil(time.Since(startTime))
 			o.eventEmitter.EmitCompleted(context.Background(), artifactID, in.SessionID, v, conf, elapsedMs)
 		}
 
@@ -893,6 +893,17 @@ func (o *Orchestrator) autoArchiveSpecTodosOnAligned(
 	if len(archived) > 0 {
 		result.AutoArchivedTodoIDs = archived
 	}
+}
+
+// elapsedMsCeil renders d in whole milliseconds, rounding up. A
+// truncating conversion reports 0ms for a sub-millisecond run, and in
+// a forensic field 0 reads as "no time passed" when what happened is
+// "less than a millisecond passed": the two must not collapse.
+func elapsedMsCeil(d time.Duration) int64 {
+	if d <= 0 {
+		return 0
+	}
+	return int64((d + time.Millisecond - 1) / time.Millisecond)
 }
 
 // parseDriftVerdict maps a drift_judge verdict blob to the canonical
