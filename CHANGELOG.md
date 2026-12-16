@@ -11,6 +11,26 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [4.1.0] - 2026-12-16
+
+Release menor con retrocompatibilidad total: la superficie sigue en 81 tools canónicas y el schema en 33.
+
+### Agregado
+
+- **Transporte MCP por HTTP local** (`--http 127.0.0.1:<puerto>`, `--origen <url>`): el mismo servidor que se sirve por stdio se sirve sobre Streamable HTTP solo en loopback, con CORS restringido, anti-DNS-rebinding y Private Network Access, para que una página web del navegador de la persona pueda hablar con el kernel local. Sin `--http` todo sigue por stdio.
+- **El temporal de cada proyecto vive dentro de su workspace** (WS-2): `TMPDIR` del proyecto apunta a `<workspace>/.tmp/`, no al temporal global.
+
+### Corregido
+
+- **El corpus del ranker de planes cubre toda la superficie** (`RegisterPlan` se registra al final de `RegisterAll`): antes el corpus eran solo las 19 tools registradas hasta VIBE, sin `agent_memory`, y `agent_memory_save` no podía proponerse como candidato por más que se ajustara la intención. Medido el 2026-12-16 contra el binario 4.0.0; con el arreglo rankea primero. (#57)
+- **OAuth fail-fast**: `oauth_connect` sin `client_id` falla con un error accionable antes de abrir el puerto, en vez de devolver una `auth_url` rota; y un reintento reutiliza el listener de callback en vez de morir con «address already in use». (#55)
+- **Guard de release identity**: acepta el banner `4.0.0`, no solo `v4-alpha.N`.
+
+### Cambiado
+
+- **Firma Authenticode opcional de Windows** en `build-mcpb` (opt-in por variable; sin ella la firma se omite sin bloquear el bundle ni los assets del release). (#54)
+- Documentación de la landing movida al repo. (#56)
+
 ## [4.0.0] - 2026-11-29 - the alpha line becomes the main line
 
 No code change from `4.0.0-alpha.35`. This release exists so that the
