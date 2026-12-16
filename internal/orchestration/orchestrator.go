@@ -481,6 +481,36 @@ func (o *Orchestrator) ensureLLMJudge(ctx context.Context) (*v4judge.LLMJudge, e
 	if o.llmJudge != nil {
 		return o.llmJudge, nil
 	}
+	pc, err := o.resolveProjectJudgeConfig(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("ensure llm judge: %w", err)
+	}
+	if pc == nil {
+		return nil, nil
+	}
+	j, err := v4judge.NewLLMJudgeWithContext(ctx, *pc, http.DefaultClient)
+	if err != nil {
+		return nil, fmt.Errorf("ensure llm judge: %w", err)
+	}
+	o.llmJudge = j
+	return j, nil
+}
+
+// resolveProjectJudgeConfig resolves the project's judge provider
+// binding (provider_id judge-*, endpoint, model) with its credential:
+// a legacy token stored in the config wins verbatim; otherwise the
+// secret is resolved from the OS keyring through
+// llm.CredentialForProvider, which maps the dispatch-prefixed id
+// ("judge-minimax") to the catalog id ("minimax") that owns the key.
+// A catalog provider WITHOUT a credential is a misconfiguration and
+// fails loudly instead of building a client that would 401 on every
+// call.
+//
+// Returns (nil, nil) when the project does not configure a judge-*
+// binding. This is the SINGLE provider resolution shared by every
+// LLM-backed tool (the drift judge, mindset composition, delegation):
+// generic tools must call what the judge calls, never a second chain.
+func (o *Orchestrator) resolveProjectJudgeConfig(ctx context.Context) (*v4judge.ProviderConfig, error) {
 	activeProject := o.Store.ActiveProject()
 	if activeProject == "" {
 		return nil, nil
@@ -504,29 +534,18 @@ func (o *Orchestrator) ensureLLMJudge(ctx context.Context) (*v4judge.LLMJudge, e
 		TimeoutMS:  proj.NLIConfig.Primary.TimeoutMS,
 		ModelRev:   proj.NLIConfig.Primary.ModelRev,
 	}
-	// The secret does NOT live in the project config: resolve it from
-	// the keyring when the config carries none. A legacy config token
-	// wins (it is what the operator explicitly stored).
 	if strings.TrimSpace(pc.AuthToken) == "" {
 		token, found, cerr := resolveBindingCredential(pc.ProviderID)
 		if cerr != nil {
-			return nil, fmt.Errorf("ensure llm judge: %w", cerr)
+			return nil, cerr
 		}
 		if found {
 			pc.AuthToken = token
 		} else if _, mapped := llm.CatalogProviderID(pc.ProviderID); mapped {
-			// A catalog provider WITHOUT a credential is a
-			// misconfiguration: fail loudly instead of building a
-			// judge that 401s on every call.
-			return nil, fmt.Errorf("ensure llm judge: provider %q: no credential in the keyring: store it with llm_key_add first", pc.ProviderID)
+			return nil, fmt.Errorf("provider %q: no credential in the keyring: store it with llm_key_add first", pc.ProviderID)
 		}
 	}
-	j, err := v4judge.NewLLMJudgeWithContext(ctx, pc, http.DefaultClient)
-	if err != nil {
-		return nil, fmt.Errorf("ensure llm judge: %w", err)
-	}
-	o.llmJudge = j
-	return j, nil
+	return &pc, nil
 }
 
 // WithURLFetcher injects the URLFetcher used by the artifact
@@ -720,6 +739,16 @@ func (o *Orchestrator) defaultDriftJudgeProvider(ctx context.Context) (nli.Provi
 func (o *Orchestrator) ensureLLMSelector() LLMSelector {
 	if o.selector != nil {
 		return o.selector
+	}
+	// ONE provider resolution: with a project judge-* binding, every
+	// LLM-backed tool calls what the judge calls. Only a project without
+	// a binding falls back to the legacy env/catalog failover chain.
+	// Background: the store read is local and this constructor has no
+	// request context.
+	if pc, err := o.resolveProjectJudgeConfig(context.Background()); err != nil {
+		return NewOSINTSelector(errorClient{err: fmt.Errorf("project judge: %w", err)})
+	} else if pc != nil {
+		return NewOSINTSelector(NewProjectJudgeClient(*pc))
 	}
 	// Secondary: the default failover chain. If no key is set, the
 	// selector returns ErrNoLLMAvailable on Select — same behavior
