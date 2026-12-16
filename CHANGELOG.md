@@ -11,6 +11,32 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [4.1.1] - 2026-12-16 - one provider resolution for every LLM-backed tool
+
+### Fixed
+- Generic LLM-backed tools (`mindset_apply`, pattern-level evals, delegation)
+  could fail with `ErrInternal` on a machine where the drift judge worked:
+  they resolved the provider from env vars plus the catalog default endpoint
+  instead of the project's `judge-*` binding. `ensureLLMSelector` now uses the
+  project binding when present (`ProjectJudgeClient`), keeps the legacy
+  failover chain only when the project has no binding, and a broken binding
+  fails loudly instead of silently using a different provider. `v4judge`
+  exports `ResolveEndpoint` so generic clients resolve exactly like the judge.
+- `ListActiveSubagents` / `GetActiveSubagent` ordered only by `spawned_at`:
+  two bindings registered within one clock tick shared a timestamp and came
+  back in arbitrary order (the enumerate test failed 4 of 5 runs). The
+  monotonic `id DESC` now breaks the tie towards the newest write, in both
+  backends.
+- `RecallAtTime` tie-broke a same-timestamp tie with `id ASC`, so among rows
+  saved in one tick the OLDEST came first and a `LIMIT` kept exactly those:
+  it contradicted its own `TestRecallAtTime_OrderingNewestFirst` and the
+  `DESC` primary key. Now `id DESC`, in both backends.
+- Async drift-judge progress events truncated `duration_ms` to whole
+  milliseconds: a sub-millisecond run emitted `0` ("no time passed") and the
+  async progress test flaked 2 of 10 runs. `elapsedMsCeil` rounds up; the
+  test now pins the real contract (`>= 0`, same bound as the delegation
+  progress test) since a run inside one clock tick truthfully measures 0.
+
 ## [4.1.0] - 2026-12-16
 
 Release menor con retrocompatibilidad total: la superficie sigue en 81 tools canónicas y el schema en 33.
