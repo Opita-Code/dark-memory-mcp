@@ -9,6 +9,7 @@ package oauth
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 	"time"
 
@@ -80,14 +81,28 @@ func (r *Router) Connect(ctx context.Context, req ConnectRequest) (ConnectRespon
 		redirectURL = r.server.CallbackURL()
 	}
 
-	// Build the auth_url based on provider.
+	// Build the auth_url based on provider. Fail fast if the OAuth client_id
+	// is missing so we never bind the callback port for a broken URL that the
+	// provider will reject with 400 invalid_request.
 	var authURL string
 	switch req.Provider {
 	case ProviderGoogle:
 		g := NewGoogleProvider(redirectURL)
+		if strings.TrimSpace(g.ClientID) == "" {
+			return ConnectResponse{}, fmt.Errorf(
+				"oauth: DARK_OAUTH_GOOGLE_CLIENT_ID is not set (configure an OAuth 2.0 client in Google Cloud Console with redirect URI %s, or set GEMINI_API_KEY to use Gemini without OAuth)",
+				redirectURL,
+			)
+		}
 		authURL = g.AuthURL(state, challenge, scopes)
 	case ProviderHuggingFace:
 		hf := NewHuggingFaceProvider(redirectURL)
+		if strings.TrimSpace(hf.ClientID) == "" {
+			return ConnectResponse{}, fmt.Errorf(
+				"oauth: DARK_OAUTH_HUGGINGFACE_CLIENT_ID is not set (configure an OAuth app in HuggingFace with redirect URI %s)",
+				redirectURL,
+			)
+		}
 		authURL = hf.AuthURL(state, challenge, scopes)
 	default:
 		return ConnectResponse{}, ErrInvalidProvider(string(req.Provider))

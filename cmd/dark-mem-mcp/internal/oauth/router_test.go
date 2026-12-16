@@ -248,3 +248,68 @@ func newRouterWithMockGoogle(t *testing.T, mockURL string) *Router {
 	})
 	return NewRouter(ArrayKeystore(), 0)
 }
+
+func TestRouter_ConnectFailsFastWhenClientIDMissing(t *testing.T) {
+	savedImpl := osGetenvImpl
+	osGetenvImpl = func(string) string { return "" }
+	defer func() { osGetenvImpl = savedImpl }()
+
+	router := NewRouter(ArrayKeystore(), 19336)
+
+	_, err := router.Connect(context.Background(), ConnectRequest{Provider: ProviderGoogle})
+	if err == nil {
+		t.Fatal("expected error when DARK_OAUTH_GOOGLE_CLIENT_ID is empty, got nil")
+	}
+	if !strings.Contains(err.Error(), "DARK_OAUTH_GOOGLE_CLIENT_ID") {
+		t.Errorf("error missing DARK_OAUTH_GOOGLE_CLIENT_ID hint: %v", err)
+	}
+	if !strings.Contains(err.Error(), "GEMINI_API_KEY") {
+		t.Errorf("error missing GEMINI_API_KEY alternative hint: %v", err)
+	}
+	if router.server.listener != nil {
+		t.Error("callback listener should NOT be bound when client_id validation fails")
+	}
+
+	_, err = router.Connect(context.Background(), ConnectRequest{Provider: ProviderHuggingFace})
+	if err == nil {
+		t.Fatal("expected error when DARK_OAUTH_HUGGINGFACE_CLIENT_ID is empty, got nil")
+	}
+	if !strings.Contains(err.Error(), "DARK_OAUTH_HUGGINGFACE_CLIENT_ID") {
+		t.Errorf("error missing DARK_OAUTH_HUGGINGFACE_CLIENT_ID hint: %v", err)
+	}
+}
+
+func TestRouter_ConnectRetryReusesCallbackListener(t *testing.T) {
+	savedImpl := osGetenvImpl
+	osGetenvImpl = func(key string) string {
+		if key == "DARK_OAUTH_GOOGLE_CLIENT_ID" {
+			return "mock-client-id"
+		}
+		return ""
+	}
+	defer func() { osGetenvImpl = savedImpl }()
+
+	router := NewRouter(ArrayKeystore(), 19337)
+	t.Cleanup(func() { router.server.shutdown() })
+
+	first, err := router.Connect(context.Background(), ConnectRequest{Provider: ProviderGoogle})
+	if err != nil {
+		t.Fatalf("first Connect failed: %v", err)
+	}
+	second, err := router.Connect(context.Background(), ConnectRequest{Provider: ProviderGoogle})
+	if err != nil {
+		t.Fatalf("second Connect should reuse active callback listener, got: %v", err)
+	}
+	if second.State == first.State {
+		t.Error("second Connect should issue a fresh state")
+	}
+	router.server.mu.Lock()
+	activeState := ""
+	if router.server.flow != nil {
+		activeState = router.server.flow.State
+	}
+	router.server.mu.Unlock()
+	if activeState != second.State {
+		t.Errorf("active callback flow state=%q, want %q", activeState, second.State)
+	}
+}
