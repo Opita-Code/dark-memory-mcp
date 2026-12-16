@@ -138,8 +138,11 @@ func TestPublishVibe_Async_EmitsProgressEvents(t *testing.T) {
 	if completed.ProgressPct.Float64 != 100 {
 		t.Errorf("completed.ProgressPct = %f; want 100", completed.ProgressPct.Float64)
 	}
-	if completed.DurationMs.Int64 <= 0 {
-		t.Errorf("completed.DurationMs = %d; want > 0", completed.DurationMs.Int64)
+	// Non-negative is the whole contract: duration_ms is a clock
+	// reading, and a run that fits inside one clock tick truthfully
+	// measures 0 (the delegation progress test pins the same bound).
+	if completed.DurationMs.Int64 < 0 {
+		t.Errorf("completed.DurationMs = %d; want >= 0", completed.DurationMs.Int64)
 	}
 	if completed.JudgeVerdict.String != "needs_human" {
 		t.Errorf("completed.JudgeVerdict = %q; want needs_human (no LLM configured)", completed.JudgeVerdict.String)

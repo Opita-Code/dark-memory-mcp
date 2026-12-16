@@ -20,6 +20,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/dark-agents/dark-memory-mcp/internal/llm"
 	"github.com/dark-agents/dark-memory-mcp/internal/llmkeystore"
 	"github.com/dark-agents/dark-memory-mcp/internal/project"
 	"github.com/dark-agents/dark-memory-mcp/internal/store"
@@ -40,6 +41,19 @@ func judgeCredentialStore(t *testing.T, entries map[string]string) *llmkeystore.
 	llmCredentialKeyStore = mem
 	t.Cleanup(func() { llmCredentialKeyStore = prev })
 	return mem
+}
+
+// clearProviderEnvKeys neutralizes the environment variables of every
+// catalog provider: CredentialForProvider consults them as the
+// compatibility backend, so a test that only empties the keyring would
+// measure the machine's environment instead of the contract.
+func clearProviderEnvKeys(t *testing.T) {
+	t.Helper()
+	for _, spec := range llm.Catalog {
+		if spec.EnvKey != "" {
+			t.Setenv(spec.EnvKey, "")
+		}
+	}
 }
 
 // judgeCaptureServer is an httptest server that records the
@@ -147,6 +161,7 @@ func TestEnsureLLMJudge_ResolvesCredentialFromKeyring(t *testing.T) {
 // records it in the Error Observatory).
 func TestEnsureLLMJudge_NoCredentialFails(t *testing.T) {
 	judgeCredentialStore(t, nil)
+	clearProviderEnvKeys(t)
 
 	o := judgeTestOrchestrator(t, judgeProjectWithConfig("judge-minimax", "https://example.test/v1/chat/completions"))
 
@@ -262,6 +277,7 @@ func TestBuildNLIPrimary_ResolvesCredentialFromKeyring(t *testing.T) {
 // path — an explicit error, not a provider that would 401 forever.
 func TestBuildNLIPrimary_NoCredentialFails(t *testing.T) {
 	judgeCredentialStore(t, nil)
+	clearProviderEnvKeys(t)
 
 	hc := &http.Client{Transport: &countingTransport{}}
 	_, err := buildNLIPrimary(context.Background(), project.NLIPrimary{
@@ -282,6 +298,7 @@ func TestBuildNLIPrimary_NoCredentialFails(t *testing.T) {
 // credential — the mapping gate protects those deployments.
 func TestBuildNLIPrimary_UnknownProviderStillUnmapped(t *testing.T) {
 	judgeCredentialStore(t, nil)
+	clearProviderEnvKeys(t)
 
 	hc := &http.Client{Transport: &countingTransport{}}
 	provider, err := buildNLIPrimary(context.Background(), project.NLIPrimary{
@@ -319,6 +336,7 @@ func TestResolveBindingCredential_LegacyConfigToken(t *testing.T) {
 // error — it is a self-hosted deployment that needs no bearer.
 func TestResolveBindingCredential_UnmappedIsNotAnError(t *testing.T) {
 	judgeCredentialStore(t, nil)
+	clearProviderEnvKeys(t)
 
 	token, found, err := resolveBindingCredential("chat-my-self-hosted")
 	if err != nil {
@@ -334,6 +352,7 @@ func TestResolveBindingCredential_UnmappedIsNotAnError(t *testing.T) {
 // the key first.
 func TestResolveBindingCredential_MappedMissingIsAnError(t *testing.T) {
 	judgeCredentialStore(t, nil)
+	clearProviderEnvKeys(t)
 
 	_, _, err := resolveBindingCredential("chat-minimax")
 	if err == nil {
