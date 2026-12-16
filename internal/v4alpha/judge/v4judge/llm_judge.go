@@ -297,6 +297,15 @@ func resolveJudgeEndpoint(ctx context.Context, cfg ProviderConfig) (string, erro
 	return resolveJudgeEndpointForSpec(ctx, cfg, spec)
 }
 
+// ResolveEndpoint is the exported face of resolveJudgeEndpoint: the
+// endpoint the bound provider must be called at for the credential in
+// cfg. Generic LLM-backed tools (which speak their own protocol) reuse
+// it so they hit the SAME provider, endpoint and credential as the
+// judge instead of a second, divergent resolution.
+func ResolveEndpoint(ctx context.Context, cfg ProviderConfig) (string, error) {
+	return resolveJudgeEndpoint(ctx, cfg)
+}
+
 // resolveJudgeEndpointForSpec is the testable core of
 // resolveJudgeEndpoint: it resolves the endpoint of spec that accepts
 // the credential in cfg.
