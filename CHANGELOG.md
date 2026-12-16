@@ -11,6 +11,18 @@ Versioning follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ---
 
+## [4.0.0-alpha.36] - 2026-12-16 - one provider resolution for every LLM-backed tool
+
+### Fixed
+- Generic LLM-backed tools (`mindset_apply`, pattern-level evals, delegation)
+  could fail with `ErrInternal` on a machine where the drift judge worked:
+  they resolved the provider from env vars plus the catalog default endpoint
+  instead of the project's `judge-*` binding. `ensureLLMSelector` now uses the
+  project binding when present (`ProjectJudgeClient`), keeps the legacy
+  failover chain only when the project has no binding, and a broken binding
+  fails loudly instead of silently using a different provider. `v4judge`
+  exports `ResolveEndpoint` so generic clients resolve exactly like the judge.
+
 ## [4.0.0-alpha.35] — 2026-11-18 — the embedder actually works, and the plan gets a gate
 
 Two things that were broken in every deployment are now fixed, plus the

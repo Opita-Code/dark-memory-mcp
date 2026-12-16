@@ -29,13 +29,13 @@ pediste. Sin servidor remoto, sin telemetría, sin costo.
 
 [Qué es](#el-problema-que-resuelve) · [Quickstart](#quickstart) · [Las 81 herramientas](docs/tools.md) · [Vibe-cases](docs/tools.md#vibe-cases) · [Ayuda](docs/npm-install.md) · [Estado real](docs/v4-status.md) · [Contribuir](CONTRIBUTING.md)
 
-> **STATUS: v4-alpha.35** — pre-release. 81 herramientas canónicas, schema 33,
+> **STATUS: v4-alpha.36** — pre-release. 81 herramientas canónicas, schema 33,
 > MIT. Lo que funciona y lo que no está medido en
 > **[`docs/v4-status.md`](docs/v4-status.md)** — léelo antes de apostar
-> producción por esto. (Corte alpha.35: el embedder por fin funciona —los
-> adapters estaban huérfanos y el servidor arrancaba siempre con el stub—;
-> y el gate del plan mid[e] el presupuesto de tool calls y de llamadas al
-> juez.)
+> producción por esto. (Corte alpha.36: una sola resolución de proveedor para
+> todas las herramientas que usan LLM — el mindset y las demás usan el mismo
+> binding del proyecto que el juez, y un binding roto falla en voz alta en vez
+> de caer en silencio a otro proveedor.)
 
 </div>
 
@@ -137,7 +137,7 @@ Necesitas **Node.js 18+** (wrapper npm) o **Go 1.25+** (desde source).
 
 ```json
 {
-  "server": { "version": "4.0.0-alpha.35", "name": "dark-memory-mcp" },
+  "server": { "version": "4.0.0-alpha.36", "name": "dark-memory-mcp" },
   "db": { "live": true, "schema_version": 32 },
   "registry": { "canonical_tools": 81 }
 }
