@@ -782,7 +782,11 @@ func (s *Store) RecallAtTime(
 		q += ` AND kind = $3`
 		args = append(args, kind)
 	}
-	q += ` ORDER BY COALESCE(valid_time, created_at) DESC, id ASC`
+	// Primary key DESC, tie-break DESC: rows saved within one clock
+	// tick share COALESCE(valid_time, created_at), and "newest first"
+	// must hold for the tie too (ASC would surface the oldest of the
+	// tie first, and the LIMIT would keep exactly those).
+	q += ` ORDER BY COALESCE(valid_time, created_at) DESC, id DESC`
 	if limit > 0 {
 		// Safe to inline: limit is validated to be > 0 here.
 		q += fmt.Sprintf(` LIMIT %d`, limit)
@@ -4108,12 +4112,15 @@ func (s *Store) GetActiveSubagent(ctx context.Context, operator string) (*store.
 	}
 	activeProject := s.ActiveProject()
 
+	// spawned_at is a clock reading with finite granularity, so two
+	// bindings can share it; the monotonic id breaks the tie towards
+	// the newest write instead of leaving the order to the planner.
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, project_id, operator, subagent_id, parent_agent_id,
 		        spawned_at, ttl_seconds
 		   FROM active_subagents
 		  WHERE project_id = $1 AND operator = $2
-		  ORDER BY spawned_at DESC
+		  ORDER BY spawned_at DESC, id DESC
 		  LIMIT 1`, activeProject, operator)
 	if err != nil {
 		return nil, fmt.Errorf("active_subagents: get: %w", err)
@@ -4161,12 +4168,14 @@ func (s *Store) ListActiveSubagents(ctx context.Context, operator string) ([]sto
 	}
 	activeProject := s.ActiveProject()
 
+	// id DESC is the tie-break: spawned_at can repeat within one clock
+	// tick, and "newest first" must not depend on physical row order.
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, project_id, operator, subagent_id, parent_agent_id,
 		        spawned_at, ttl_seconds
 		   FROM active_subagents
 		  WHERE project_id = $1 AND operator = $2
-		  ORDER BY spawned_at DESC`, activeProject, operator)
+		  ORDER BY spawned_at DESC, id DESC`, activeProject, operator)
 	if err != nil {
 		return nil, fmt.Errorf("active_subagents: list: %w", err)
 	}

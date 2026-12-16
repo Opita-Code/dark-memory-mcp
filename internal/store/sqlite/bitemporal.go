@@ -257,7 +257,11 @@ func (s *Store) RecallAtTime(
 		q += ` AND kind = ?`
 		args = append(args, kind)
 	}
-	q += ` ORDER BY COALESCE(valid_time, created_at) DESC, id ASC`
+	// Primary key DESC, tie-break DESC: rows saved within one clock
+	// tick share COALESCE(valid_time, created_at), and "newest first"
+	// must hold for the tie too (ASC would surface the oldest of the
+	// tie first, and the LIMIT would keep exactly those).
+	q += ` ORDER BY COALESCE(valid_time, created_at) DESC, id DESC`
 	if limit > 0 {
 		q += fmt.Sprintf(` LIMIT %d`, limit)
 	}
